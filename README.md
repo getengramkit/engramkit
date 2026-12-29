@@ -69,6 +69,11 @@ Claude Code, for example:
 claude mcp add --transport http engramkit http://127.0.0.1:8788/mcp --header "Authorization: Bearer $OPENBRAIN_TOKEN"
 ```
 
+For a client that starts its servers itself and speaks only stdio, run `node src/server.ts --stdio` (Node 24 or later,
+after `npm install`) with `DATABASE_URL`, `VALKEY_URL` and `OPENBRAIN_URL` set, and your openbrain token in
+`OPENBRAIN_TOKEN`. It offers the same tools, as that token's person. Beside a running engramkit on the
+same databases, give it the same `SESSION_*` and `LINK_*` settings: each process ends idle sessions by its own.
+
 Nothing in openbrain changes: no migration, no new table, no restart.
 
 ## How agents use it

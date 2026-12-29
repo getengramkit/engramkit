@@ -5,6 +5,7 @@ import { Engram } from "./engram.ts";
 import { DEFAULT_IMPORT_SLOTS, ImportSlots } from "./imports.ts";
 import { WorkingMemory } from "./working.ts";
 import { createHandler, type Route } from "./http.ts";
+import { serveStdio } from "./stdio.ts";
 import { BrainRoutes, hostedRoute } from "./routes.ts";
 import { DEFAULT_LINK_DAILY_SEARCHES, DEFAULT_LINK_TIMEOUT_MS, LinkedBrains } from "./linked.ts";
 import { validKey } from "./seal.ts";
@@ -74,7 +75,11 @@ const reminders = template && process.env.CONTROL_PLANE_URL && process.env.CONTR
   ? { url: process.env.CONTROL_PLANE_URL, token: process.env.CONTROL_PLANE_TOKEN } : undefined;
 // On hosted engramkit, ACCOUNT_MCP_URL is where /account, the MCP server that manages accounts, is passed on to.
 const accountUrl = process.env.ACCOUNT_MCP_URL?.replace(/\/$/, "") || undefined;
-createServer(createHandler(route, { adminToken: process.env.ENGRAMKIT_ADMIN_TOKEN || undefined, routes, corsOrigins, reminders, linked, accountUrl })).listen(port, () =>
+// --stdio serves one person over stdin and stdout, for a client that starts its servers itself, in place of HTTP.
+if (process.argv.includes("--stdio")) {
+  if (typeof route === "function") throw new Error("--stdio serves one OpenBrain: set OPENBRAIN_URL, not OPENBRAIN_URL_TEMPLATE");
+  await serveStdio(route, env("OPENBRAIN_TOKEN"));
+} else createServer(createHandler(route, { adminToken: process.env.ENGRAMKIT_ADMIN_TOKEN || undefined, routes, corsOrigins, reminders, linked, accountUrl })).listen(port, () =>
   console.log(`engramkit listening on ${port}, OpenBrain at ${template ?? env("OPENBRAIN_URL")}`));
 
 // Sessions nobody ended are consolidated once they have been idle for SESSION_IDLE_MINUTES.
