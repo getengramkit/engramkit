@@ -158,13 +158,13 @@ test("MCP lists the caller's spaces, recalls one space, and remembers into one",
     const listSpaces = tools.find((t) => t.name === "list_spaces");
     assert.ok(listSpaces, "list_spaces is a tool");
     assert.equal(listSpaces.annotations?.readOnlyHint, true);
-    assert.ok(tools.find((t) => t.name === "recall")?.inputSchema.properties?.space, "recall takes a space");
+    assert.ok(tools.find((t) => t.name === "recall_memories")?.inputSchema.properties?.space, "recall takes a space");
 
     const listed = await client.callTool({ name: "list_spaces", arguments: {} });
     assert.deepEqual(names(listed.structuredContent), ["bob", "band"], "their own space, then the shared ones");
-    const kept = await client.callTool({ name: "remember", arguments: { title: "Gig on Saturday", content: "At the Crown.", kind: "event", source: "test", space: "band" } });
+    const kept = await client.callTool({ name: "save_memory", arguments: { title: "Gig on Saturday", content: "At the Crown.", kind: "event", source: "test", space: "band" } });
     assert.equal((kept.structuredContent as any).space, "band");
-    const recalled = await client.callTool({ name: "recall", arguments: { query: "gig", space: "band" } });
+    const recalled = await client.callTool({ name: "recall_memories", arguments: { query: "gig", space: "band" } });
     assert.deepEqual((recalled.structuredContent as any).memories.map((m: any) => m.space), ["band"]);
   } finally {
     await client.close();

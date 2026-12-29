@@ -98,7 +98,7 @@ async function mcpRecall(query: string) {
   const res = await fetch(`${url}/b/alpha/mcp`, {
     method: "POST",
     headers: { authorization: "Bearer tok-alice", "content-type": "application/json", accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "recall", arguments: { query } } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "recall_memories", arguments: { query } } }),
   });
   const { result } = await res.json() as any;
   return { text: result.content[0].text as string, data: result.structuredContent };

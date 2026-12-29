@@ -23,7 +23,7 @@ test("over stdio the tools are listed before anything else is reached", { timeou
   withStdio({ DATABASE_URL: "postgres://nobody@127.0.0.1:1/none", VALKEY_URL: "redis://127.0.0.1:1", OPENBRAIN_URL: "http://127.0.0.1:1", OPENBRAIN_TOKEN: "unused" }, async (client) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(),
-      ["due", "end_session", "forget_links", "get_memory", "links", "list_spaces", "note", "recall", "remember", "retract", "supersede", "use", "working"]);
+      ["add_note", "end_session", "forget_links", "get_memory", "get_working_memory", "list_due_memories", "list_links", "list_spaces", "recall_memories", "record_use", "retract_memory", "save_memory", "supersede_memory"]);
   }));
 
 test("over stdio a call acts as the token's person, and a token OpenBrain refuses reaches nothing", { timeout: 20_000 }, async () => {
@@ -35,7 +35,7 @@ test("over stdio a call acts as the token's person, and a token OpenBrain refuse
   const settings = { DATABASE_URL: dbUrl, VALKEY_URL: valkeyUrl, OPENBRAIN_URL: brain.url };
   try {
     await withStdio({ ...settings, OPENBRAIN_TOKEN: "tok-alice" }, async (client) => {
-      const { structuredContent } = await client.callTool({ name: "recall", arguments: { query: "stdio" } });
+      const { structuredContent } = await client.callTool({ name: "recall_memories", arguments: { query: "stdio" } });
       assert.deepEqual((structuredContent as { memories: { title: string }[] }).memories.map((m) => m.title), ["a stdio memory"]);
     });
     // A call still running when the client closes stdin is answered before the process ends.
@@ -44,12 +44,12 @@ test("over stdio a call acts as the token's person, and a token OpenBrain refuse
     child.stdin.end([
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stdio-test", version: "1" } } },
       { jsonrpc: "2.0", method: "notifications/initialized" },
-      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "recall", arguments: { query: "stdio" } } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "recall_memories", arguments: { query: "stdio" } } },
     ].map((m) => JSON.stringify(m) + "\n").join(""));
     assert.match(await text(child.stdout), /a stdio memory/);
     brain.hold = null;
     await withStdio({ ...settings, OPENBRAIN_TOKEN: "tok-nobody" }, async (client) => {
-      const answer = await client.callTool({ name: "recall", arguments: { query: "stdio" } });
+      const answer = await client.callTool({ name: "recall_memories", arguments: { query: "stdio" } });
       assert.equal(answer.isError, true);
     });
   } finally {
@@ -76,4 +76,19 @@ test("over stdio every answer is delivered to a client that closes stdin and rea
     const ids = (await text(child.stdout)).trim().split("\n").map((line) => JSON.parse(line).id);
     assert.deepEqual(ids.sort((a, b) => a - b), Array.from({ length: asked + 1 }, (_, i) => i));
   }));
+});
+
+const unreachable = { DATABASE_URL: "postgres://nobody@127.0.0.1:1/none", VALKEY_URL: "redis://127.0.0.1:1", OPENBRAIN_URL: "http://127.0.0.1:1" };
+
+test("a missing setting is named on stderr, and no other error is said", { timeout: 20_000 }, async () => {
+  for (const [args, settings, missing] of [
+    [["src/server.ts"], {}, "DATABASE_URL is not set"],
+    [["src/server.ts", "--stdio"], { ...unreachable, OPENBRAIN_URL: "" }, "OPENBRAIN_URL is not set"],
+    [["src/server.ts", "--stdio"], unreachable, "OPENBRAIN_TOKEN is not set"],
+    [["src/server.ts", "--stdio"], { ...unreachable, OPENBRAIN_URL_TEMPLATE: "http://{brain}.test" }, "--stdio serves one OpenBrain: set OPENBRAIN_URL, not OPENBRAIN_URL_TEMPLATE"],
+  ] as const) {
+    const child = spawn(process.execPath, args, { env: { ...getDefaultEnvironment(), ...settings }, stdio: ["ignore", "pipe", "pipe"] });
+    const [out, err, code] = await Promise.all([text(child.stdout), text(child.stderr), new Promise((r) => child.on("close", r))]);
+    assert.deepEqual([out, err, code], ["", `${missing}\n`, 1]);
+  }
 });

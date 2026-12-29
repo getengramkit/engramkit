@@ -58,9 +58,9 @@ test("remember and supersede pass how a memory is known, its outcome, evidence a
   const memory = { title: "copied fact", content: "c", kind: "fact", source: "test", ...fields };
   const overRest = await (await fetch(`${url}/api/memories`, { method: "POST", headers: auth, body: JSON.stringify(memory) })).json() as any;
   assert.deepEqual(picked(brain.memories.find((m) => m.id === overRest.id)), fields);
-  const overMcp = (await call("remember", memory)).structuredContent;
+  const overMcp = (await call("save_memory", memory)).structuredContent;
   assert.deepEqual(picked(brain.memories.find((m) => m.id === overMcp.id)), fields);
-  const next = (await call("supersede", { id: overMcp.id, ...memory, scope: null, confidence: "high" })).structuredContent;
+  const next = (await call("supersede_memory", { id: overMcp.id, ...memory, scope: null, confidence: "high" })).structuredContent;
   const stored = brain.memories.find((m) => m.id === next.id)!;
   assert.equal(stored.scope, null);
   assert.equal(stored.confidence, "high");
@@ -69,7 +69,7 @@ test("remember and supersede pass how a memory is known, its outcome, evidence a
 test("recall says what to weigh before relying on a memory, and nothing where there is nothing to say", async () => {
   const guess = brain.add("trust-user", { title: "okapi guess", content: "maybe", qualifiers: "inferred, low confidence" });
   const plain = brain.add("trust-user", { title: "okapi fact", content: "yes" });
-  const got = await call("recall", { query: "okapi" });
+  const got = await call("recall_memories", { query: "okapi" });
   const byId = new Map(got.structuredContent.memories.map((m: any) => [m.id, m]));
   assert.equal((byId.get(guess.id) as any).qualifiers, "inferred, low confidence");
   assert.ok(!("qualifiers" in (byId.get(plain.id) as any)));
@@ -85,7 +85,7 @@ test("due lists memories past their recheck date, also from an OpenBrain that ig
   brain.add("trust-user", { title: "undated" });
   for (const ignoreDue of [false, true]) {
     brain.ignoreDue = ignoreDue;
-    const got = await call("due", {});
+    const got = await call("list_due_memories", {});
     assert.deepEqual(got.structuredContent.memories.map((m: any) => m.id), [late.id]);
     assert.match(got.content[0].text, /\[recheck due since 2026-01-01\] late/);
     const listed = await (await fetch(`${url}/api/memories?due=true`, { headers: auth })).json() as any;

@@ -101,10 +101,10 @@ test("the remind tool is offered to agents when reminders are set up, and does t
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/b/${name}/mcp`), { requestInit: { headers: { authorization: "Bearer tok-alice" } } }));
   try {
     const { tools } = await client.listTools();
-    const remind = tools.find((t) => t.name === "remind");
+    const remind = tools.find((t) => t.name === "set_reminder");
     assert.ok(remind, "remind is listed");
     assert.match(remind!.description!, /time zone/);
-    const done = await client.callTool({ name: "remind", arguments: { memoryId: alices, at: "2027-02-01T09:00", timeZone: "UTC" } }) as any;
+    const done = await client.callTool({ name: "set_reminder", arguments: { memoryId: alices, at: "2027-02-01T09:00", timeZone: "UTC" } }) as any;
     assert.equal(done.isError, undefined);
     assert.equal(done.structuredContent.reminder.id, 8);
     assert.equal(sent[0]!.body.account, "alice");

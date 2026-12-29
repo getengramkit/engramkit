@@ -134,7 +134,7 @@ function cors(req: IncomingMessage, res: ServerResponse, path: string, origins: 
 // move a brain to a new address (PUT /admin/brains/<brain> with { openbrainUrl }). It also reads metered usage:
 // GET /admin/usage for a single OpenBrain, GET /admin/brains/<brain>/usage for a hosted one; and each account's last
 // use and totals at .../accounts in place of .../usage. corsOrigins are the origins whose pages may call the REST API.
-// reminders, on hosted engramkit, is the control plane that keeps reminders people's agents set (the remind tool and
+// reminders, on hosted engramkit, is the control plane that keeps reminders people's agents set (the set_reminder tool and
 // POST /api/reminders): its admin listener's address and the service token it takes.
 // With linked (hosted), it also makes and ends the links between a person's brains: PUT /admin/brains/<brain>/links/<id>,
 // GET, PATCH (its daily cap and spaces) and DELETE /admin/links/<id>, GET /admin/links/<id>/access (what each search

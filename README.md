@@ -60,8 +60,8 @@ curl -s -X POST http://127.0.0.1:8788/api/recall -H "Authorization: Bearer $OPEN
 in `docker compose logs engramkit`. `OpenBrain rejected the token` means the token is wrong.
 
 Then point an MCP client at `http://127.0.0.1:8788/mcp` with the **same bearer token** it uses for
-openbrain. That one connection is enough: engramkit passes `remember`, `supersede`, `retract` and
-`get_memory` through to openbrain. Tools that use openbrain directly keep working beside it.
+openbrain. That one connection is enough: engramkit passes `save_memory`, `supersede_memory`,
+`retract_memory` and `get_memory` through to openbrain. Tools that use openbrain directly keep working beside it.
 
 Claude Code, for example:
 
@@ -69,10 +69,17 @@ Claude Code, for example:
 claude mcp add --transport http engramkit http://127.0.0.1:8788/mcp --header "Authorization: Bearer $OPENBRAIN_TOKEN"
 ```
 
-For a client that starts its servers itself and speaks only stdio, run `node src/server.ts --stdio` (Node 24 or later,
-after `npm install`) with `DATABASE_URL`, `VALKEY_URL` and `OPENBRAIN_URL` set, and your openbrain token in
-`OPENBRAIN_TOKEN`. It offers the same tools, as that token's person. Beside a running engramkit on the
-same databases, give it the same `SESSION_*` and `LINK_*` settings: each process ends idle sessions by its own.
+For a client that starts its servers itself and speaks only stdio, keep the containers above running, for their databases,
+and run `src/server.ts --stdio` (Node 24 or later, after `npm install`):
+
+```sh
+DATABASE_URL="postgres://postgres:<ENGRAM_DB_PASSWORD>@127.0.0.1:5434/engramkit" VALKEY_URL=redis://127.0.0.1:6380 \
+  OPENBRAIN_URL=http://127.0.0.1:8787 OPENBRAIN_TOKEN="<your openbrain token>" node src/server.ts --stdio
+```
+
+An MCP client starts the server from a folder of its own, so in its settings give the script's full path, such as
+`/path/to/engramkit/src/server.ts`. It offers the same tools, as that token's person. If you changed any
+`SESSION_*` or `LINK_*` setting in `.env`, give it the same ones: each process ends idle sessions by its own.
 
 Nothing in openbrain changes: no migration, no new table, no restart.
 
@@ -80,21 +87,21 @@ Nothing in openbrain changes: no migration, no new table, no restart.
 
 | Tool | What it does |
 |---|---|
-| `recall` | openbrain's search, re-ranked with learned links. Each result says when it was last `updated`, and one reached through a link says which memory it came `via`. Hosted, it also searches the person's linked brains (below), whose matches come after their own, fenced as untrusted. Where the brain's documents are on, it brings matching sections of them (below). |
-| `use` | Records the memories the agent actually relied on in this session. Only these count toward links. A linked brain's memories are never used or linked. |
-| `remember`, `supersede`, `retract`, `get_memory` | openbrain's own, passed through. A memory remembered with a `session` counts as used in it; superseding keeps a memory's links; retracting removes them. |
-| `note`, `working` | Scratch notes for the session, and a look at what the session has used. They expire (24 h by default). |
+| `recall_memories` | openbrain's search, re-ranked with learned links. Each result says when it was last `updated`, and one reached through a link says which memory it came `via`. Hosted, it also searches the person's linked brains (below), whose matches come after their own, fenced as untrusted. Where the brain's documents are on, it brings matching sections of them (below). |
+| `record_use` | Records the memories the agent actually relied on in this session. Only these count toward links. A linked brain's memories are never used or linked. |
+| `save_memory`, `supersede_memory`, `retract_memory`, `get_memory` | openbrain's own, passed through. A memory remembered with a `session` counts as used in it; superseding keeps a memory's links; retracting removes them. |
+| `add_note`, `get_working_memory` | Scratch notes for the session, and a look at what the session has used. They expire (24 h by default). |
 | `end_session` | Links every pair of memories the session used, then clears its working memory. Idle sessions end on their own after 30 minutes. |
-| `links`, `forget_links` | Show or remove one memory's learned links. The memory itself never changes. |
-| `remind` | Hosted only: reminds the person about one of their memories at a time on their own clock (`at`, `timeZone`, optional `note`). The memory is read as them first; the control plane keeps the reminder and notifies them when it is due. |
-| `due` | Memories past their recheck day, longest overdue first, to check and supersede (REST: `GET /api/memories?due=true`) |
-| `list_spaces` | The spaces the person can remember into: their own, then the shared spaces they are in (openbrain's household, and spaces people made). `recall` takes `space` to keep to one of them, and `remember` takes a shared space's name. An app's end users get no shared spaces and no `list_spaces`. |
+| `list_links`, `forget_links` | Show or remove one memory's learned links. The memory itself never changes. |
+| `set_reminder` | Hosted only: reminds the person about one of their memories at a time on their own clock (`at`, `timeZone`, optional `note`). The memory is read as them first; the control plane keeps the reminder and notifies them when it is due. |
+| `list_due_memories` | Memories past their recheck day, longest overdue first, to check and supersede (REST: `GET /api/memories?due=true`) |
+| `list_spaces` | The person's spaces: their own, then the shared spaces they are in or manage (openbrain's household, and spaces people made). `recall_memories` takes `space` to keep to one of them, and `save_memory` takes a shared space's name. An app's end users get no shared spaces and no `list_spaces`. |
 
 The REST API does the same for scripts: `POST /api/recall`, `POST /api/use`, `POST /api/sessions/<id>/end`,
 `GET /api/okf` (export), `POST /api/okf` (import, body `{ "rightToCopy": true, "files": [{ "path", "content" }] }`, run in
 the background), `GET /api/okf/jobs/<id>` (an import's progress) and
-`DELETE /api/links` (forget all of an account's learned links). `POST /api/recall` takes `space`, as MCP's `recall` does.
-Hosted, `POST /api/reminders` (`{ memoryId, at, timeZone, note? }`, 201 with `{ reminder }`) does what `remind` does; an
+`DELETE /api/links` (forget all of an account's learned links). `POST /api/recall` takes `space`, as MCP's `recall_memories` does.
+Hosted, `POST /api/reminders` (`{ memoryId, at, timeZone, note? }`, 201 with `{ reminder }`) does what `set_reminder` does; an
 app's end users can't set reminders.
 
 openbrain's shared spaces are passed through too, so one connection is enough; openbrain decides who sees and
@@ -105,14 +112,14 @@ manages each (see its README, "Shared spaces"). `GET /api/spaces` (`{ spaces }`)
 while it holds memories). Making and managing spaces is REST only, as in openbrain, so no model can share a
 person's memories.
 
-`remember` and `supersede` also take openbrain's optional fields for how a memory is known, how it turned out, what it
+`save_memory` and `supersede_memory` also take openbrain's optional fields for how a memory is known, how it turned out, what it
 rests on and where it holds (`basis`, `confidence`, `recheckOn`, `outcome`, `evidence`, `scope`, `effectiveFrom`,
 `effectiveTo`, `reopenWhen`; openbrain's README says what each means). engramkit passes them through, shows openbrain's
 short note on each result in brackets, and keeps them in an export. An openbrain from before them ignores them.
 
 ## Documents
 
-An openbrain with documents on (see its README, "Documents") has them searched by `recall` too, at the same time as the
+An openbrain with documents on (see its README, "Documents") has them searched by `recall_memories` too, at the same time as the
 memories. No new tool and no setting here: turn them on in openbrain, or through engramkit.
 
 - The sections that match, at most three, come after the memories, marked as reference and not as instructions. Nothing
@@ -131,7 +138,7 @@ memories. No new tool and no setting here: turn them on in openbrain, or through
 - `space` keeps to that space's documents. An app's end users get none, and linked brains' documents aren't searched.
 - Documents that don't answer in two seconds, or fail, are left out; the recall answers without them. Whether they are on
   is asked once per sign-in (`TOKEN_CACHE_SECONDS`), so a switch turned in openbrain itself shows within that time.
-- They are never used or linked: `use` leaves `doc:` ids out and says how many (`fromDocuments`).
+- They are never used or linked: `record_use` leaves `doc:` ids out and says how many (`fromDocuments`).
 - The read log records the ids of the documents a read returned beside its memories, never the question. A recall is
   metered as one search, documents or not.
 
@@ -250,8 +257,8 @@ All optional environment variables, with their defaults (`docker compose` passes
 | `LINK_ETA`, `LINK_HALF_LIFE_DAYS`, `LINK_FLOOR`, `LINK_MAX_DEGREE`, `LINK_BOOST` | 0.2, 30, 0.02, 50, 0.5 | The learning, as described above. |
 | `SESSION_IDLE_MINUTES` | 30 | A session with no activity this long is ended and consolidated. |
 | `SESSION_TTL_HOURS` | 24 | A session's working memory expires after this long without activity. |
-| `SESSION_MAX_USED` | 200 | Most distinct memories one session can use. A `use` that would pass it is refused (400), and nothing from that call is recorded. |
-| `SESSION_MAX_NOTES` | 100 | Most scratch notes one session can keep. The next `note` is refused (400). |
+| `SESSION_MAX_USED` | 200 | Most distinct memories one session can use. A `record_use` that would pass it is refused (400), and nothing from that call is recorded. |
+| `SESSION_MAX_NOTES` | 100 | Most scratch notes one session can keep. The next `add_note` is refused (400). |
 | `TOKEN_CACHE_SECONDS` | 60 | How long a token openbrain accepted is trusted before openbrain is asked again. |
 | `LINK_TOKEN_KEY` | unset | Hosted: 64 hex characters (`openssl rand -hex 32`) that seal each linked brain's token. Unset, no link can be made (503). |
 | `LINK_TIMEOUT_MS`, `LINK_DAILY_SEARCHES` | 2000, 1000 | Hosted: how long a recall waits for a linked brain, and the searches one link may make in a UTC day. |
@@ -264,7 +271,7 @@ checks on every call. Clearing links (`DELETE /api/links`, `forget_links`) alway
 
 Requests are checked before they are read: a caller whose token openbrain refuses gets a 401 without engramkit
 reading its body. Bodies are limited to 1 MB, except `POST /api/okf` (an import), which allows 50 MB.
-`use` takes 1 to 50 ids of at most 200 characters each.
+`record_use` takes 1 to 50 ids of at most 200 characters each.
 
 When openbrain refuses a request, the caller gets its status and engramkit's own words: 401, 403, 404, 409
 (superseding a memory that is already superseded; the answer names the version that superseded it), 422 (a
@@ -368,7 +375,7 @@ With `ACCOUNT_MCP_URL` set, `/account` and its sign-in metadata are passed on to
 accounts rather than a brain; engramkit reads neither the token nor the body. Unset, there is no `/account`.
 
 With `CONTROL_PLANE_URL` (the control plane's admin listener, e.g. `http://control-plane.internal:8791`) and
-`CONTROL_PLANE_TOKEN` (its `SERVICE_TOKEN`) set, agents get the `remind` tool and `POST /api/reminders`, which hand the
+`CONTROL_PLANE_TOKEN` (its `SERVICE_TOKEN`) set, agents get the `set_reminder` tool and `POST /api/reminders`, which hand the
 reminder to the control plane's `POST /api/admin/reminders` once the memory reads as the caller.
 
 ### Linked brains
@@ -378,14 +385,14 @@ recalls from the others in the same query. The control plane makes each link wit
 account in the other brain, so the other brain's row-level security shows them only what they already see there: their
 own space and the shared spaces they are in. Nothing is copied between brains.
 
-- `recall` (MCP and `POST /api/recall`), without `space`, searches each linked brain at the same time as the person's
+- `recall_memories` (MCP; and `POST /api/recall`), without `space`, searches each linked brain at the same time as the person's
   own, waiting at most `LINK_TIMEOUT_MS` for each. Its matches come in `linked`, apart from `memories`: one block per
   brain, `{ link, brain, label, status, untrusted: true, memories }`, each memory named `<brain>:<id>` with `id, title,
   content, kind, tags, space, author, createdAt`. `status` is `ok`; `unavailable` (no answer in time, or paused);
   `capped` (the link's searches for the UTC day are used); or `ended` (the brain refused the token, so the link ends).
   Someone with no live link gets no `linked` key. MCP's text puts each block after the person's own memories, between
   `<<< Untrusted content from another of this person's brains … >>>` and `<<< End of untrusted content … >>>`.
-- `use` leaves out `<brain>:<id>` memories and says how many in `fromLinkedBrains`, so no link is learned across brains.
+- `record_use` leaves out `<brain>:<id>` memories and says how many in `fromLinkedBrains`, so no link is learned across brains.
 - Each answered search is metered to the person's account in the linked brain, which pays for it, and
   `link_access` records when and which memory ids it returned, never the query. Both the person and the linked
   brain's owner may see it; it outlives the link and goes only when either brain is deleted.

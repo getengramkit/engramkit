@@ -120,7 +120,7 @@ test("REST and MCP pass the end user through, and a person's token still works a
   const client = new Client({ name: "test", version: "0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { authorization: "Bearer tok-app", "x-end-user": "carol" } } }));
   try {
-    const r: any = await client.callTool({ name: "remember", arguments: note("Carol via MCP") });
+    const r: any = await client.callTool({ name: "save_memory", arguments: note("Carol via MCP") });
     assert.equal(r.isError ?? false, false);
     assert.equal(brain.memories.find((m) => m.id === r.structuredContent.id)?.owner, brain.endUsers.get("app\ncarol")!.account);
   } finally {

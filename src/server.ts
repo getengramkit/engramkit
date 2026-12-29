@@ -9,14 +9,14 @@ import { serveStdio } from "./stdio.ts";
 import { BrainRoutes, hostedRoute } from "./routes.ts";
 import { DEFAULT_LINK_DAILY_SEARCHES, DEFAULT_LINK_TIMEOUT_MS, LinkedBrains } from "./linked.ts";
 import { validKey } from "./seal.ts";
-import { errorText, exitOnUncaught, logError } from "./log.ts";
+import { errorText, exitOnUncaught, logError, stop } from "./log.ts";
 
 exitOnUncaught();
 
 // An empty setting counts as unset, as docker compose passes one that isn't in .env.
 const env = (name: string, fallback?: string) => {
   const v = process.env[name] || fallback;
-  if (v === undefined) throw new Error(`${name} is not set`);
+  if (v === undefined) stop(`${name} is not set`);
   return v;
 };
 const DAY = 86_400_000;
@@ -51,7 +51,7 @@ let sweeper: Engram;
 const routes = template ? new BrainRoutes(pool, template) : undefined;
 // Hosted only: links between a person's brains (src/linked.ts). Without LINK_TOKEN_KEY no link can be made.
 const linkKey = process.env.LINK_TOKEN_KEY || undefined;
-if (linkKey !== undefined && !validKey(linkKey)) throw new Error("LINK_TOKEN_KEY must be 64 hex characters (openssl rand -hex 32)");
+if (linkKey !== undefined && !validKey(linkKey)) stop("LINK_TOKEN_KEY must be 64 hex characters (openssl rand -hex 32)");
 const linked = routes ? new LinkedBrains({
   db: pool, find: (brain) => routes.find(brain), key: linkKey,
   timeoutMs: Number(env("LINK_TIMEOUT_MS", String(DEFAULT_LINK_TIMEOUT_MS))),
@@ -68,16 +68,16 @@ if (routes) {
 const port = Number(env("PORT", "8788"));
 // CORS_ORIGINS: comma-separated origins, such as https://engramkit.com, whose pages may call the REST API from a browser.
 const corsOrigins = (process.env.CORS_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
-for (const o of corsOrigins) if (new URL(o).origin !== o) throw new Error(`CORS_ORIGINS holds ${o}, which is not an origin such as https://engramkit.com`);
+for (const o of corsOrigins) if (new URL(o).origin !== o) stop(`CORS_ORIGINS holds ${o}, which is not an origin such as https://engramkit.com`);
 // On hosted engramkit, CONTROL_PLANE_URL (the control plane's admin listener) and CONTROL_PLANE_TOKEN (its SERVICE_TOKEN)
-// let agents set reminders on memories; without them the remind tool isn't offered.
+// let agents set reminders on memories; without them the set_reminder tool isn't offered.
 const reminders = template && process.env.CONTROL_PLANE_URL && process.env.CONTROL_PLANE_TOKEN
   ? { url: process.env.CONTROL_PLANE_URL, token: process.env.CONTROL_PLANE_TOKEN } : undefined;
 // On hosted engramkit, ACCOUNT_MCP_URL is where /account, the MCP server that manages accounts, is passed on to.
 const accountUrl = process.env.ACCOUNT_MCP_URL?.replace(/\/$/, "") || undefined;
 // --stdio serves one person over stdin and stdout, for a client that starts its servers itself, in place of HTTP.
 if (process.argv.includes("--stdio")) {
-  if (typeof route === "function") throw new Error("--stdio serves one OpenBrain: set OPENBRAIN_URL, not OPENBRAIN_URL_TEMPLATE");
+  if (typeof route === "function") stop("--stdio serves one OpenBrain: set OPENBRAIN_URL, not OPENBRAIN_URL_TEMPLATE");
   await serveStdio(route, env("OPENBRAIN_TOKEN"));
 } else createServer(createHandler(route, { adminToken: process.env.ENGRAMKIT_ADMIN_TOKEN || undefined, routes, corsOrigins, reminders, linked, accountUrl })).listen(port, () =>
   console.log(`engramkit listening on ${port}, OpenBrain at ${template ?? env("OPENBRAIN_URL")}`));

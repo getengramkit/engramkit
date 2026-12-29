@@ -96,8 +96,8 @@ test("no request, success or failure, puts what was stored, searched for or name
         requestInit: { headers: { authorization: "Bearer tok-app", "x-end-user": `${canary}-${trip}` } },
       }));
       try {
-        await client.callTool({ name: "recall", arguments: { query: canary } });
-        const refused = await client.callTool({ name: "remember", arguments: memory });
+        await client.callTool({ name: "recall_memories", arguments: { query: canary } });
+        const refused = await client.callTool({ name: "save_memory", arguments: memory });
         statuses.mcpRefusedRow = refused.isError ? 500 : 200;
       } finally {
         await client.close();

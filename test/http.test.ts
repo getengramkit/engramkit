@@ -96,15 +96,15 @@ test("an agent recalls, uses, ends the session, and then gets the linked memory 
   const b = brain.add("http-user", { title: "vet phone number", content: "555-0100" });
   const client = await mcp("tok-http");
   const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(tools, ["due", "end_session", "forget_links", "get_memory", "links", "list_spaces", "note", "recall", "remember", "retract", "supersede", "use", "working"]);
+  assert.deepEqual(tools, ["add_note", "end_session", "forget_links", "get_memory", "get_working_memory", "list_due_memories", "list_links", "list_spaces", "recall_memories", "record_use", "retract_memory", "save_memory", "supersede_memory"]);
 
-  await client.callTool({ name: "use", arguments: { session: "chat-1", ids: [a.id, b.id] } });
-  await client.callTool({ name: "note", arguments: { session: "chat-1", text: "capybara seems ill" } });
-  const working = (await client.callTool({ name: "working", arguments: { session: "chat-1" } })).structuredContent as any;
+  await client.callTool({ name: "record_use", arguments: { session: "chat-1", ids: [a.id, b.id] } });
+  await client.callTool({ name: "add_note", arguments: { session: "chat-1", text: "capybara seems ill" } });
+  const working = (await client.callTool({ name: "get_working_memory", arguments: { session: "chat-1" } })).structuredContent as any;
   assert.deepEqual(working.notes, ["capybara seems ill"]);
   await client.callTool({ name: "end_session", arguments: { session: "chat-1" } });
 
-  const recalled = (await client.callTool({ name: "recall", arguments: { query: "capybara" } })).structuredContent as any;
+  const recalled = (await client.callTool({ name: "recall_memories", arguments: { query: "capybara" } })).structuredContent as any;
   assert.deepEqual(recalled.memories.map((m: any) => m.title), ["capybara diet", "vet phone number"]);
   assert.equal(recalled.memories[1].via[0].from, a.id);
   await client.close();
@@ -114,7 +114,7 @@ test("MCP's tools that only read say so, and every memory id is explained", asyn
   const client = await mcp("tok-http");
   const { tools } = await client.listTools();
   await client.close();
-  assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), ["due", "get_memory", "links", "list_spaces", "recall"]);
+  assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), ["get_memory", "get_working_memory", "list_due_memories", "list_links", "list_spaces", "recall_memories"]);
   const unexplained = tools.filter((t) => { const id = t.inputSchema.properties?.id as { description?: string } | undefined; return id && !id.description; });
   assert.deepEqual(unexplained.map((t) => t.name), []);
 });
@@ -123,14 +123,14 @@ test("MCP's recall says when each memory was last updated, also one reached thro
   const tank = brain.add("http-user", { title: "axolotl tank", content: "cold water" });
   const first = brain.add("http-user", { title: "aquarium shop", content: "1 Elm St" });
   const client = await mcp("tok-http");
-  await client.callTool({ name: "use", arguments: { session: "chat-dates", ids: [tank.id, first.id] } });
+  await client.callTool({ name: "record_use", arguments: { session: "chat-dates", ids: [tank.id, first.id] } });
   await client.callTool({ name: "end_session", arguments: { session: "chat-dates" } });
   const newer = brain.supersede(first.id, { content: "2 Elm St" });
   tank.createdAt = "2023-12-27T23:30:00.000Z";
   first.createdAt = "2022-01-01T00:00:00.000Z";
   newer.createdAt = "2026-03-02T08:00:00.000Z";
 
-  const got = await client.callTool({ name: "recall", arguments: { query: "axolotl" } }) as any;
+  const got = await client.callTool({ name: "recall_memories", arguments: { query: "axolotl" } }) as any;
   assert.deepEqual(got.structuredContent.memories.map((m: any) => [m.id, m.updated]), [[tank.id, tank.createdAt], [newer.id, newer.createdAt]]);
   assert.equal(got.content[0].text, [
     `${tank.id} · note · updated 2023-12-27 · axolotl tank — cold water`,
@@ -153,7 +153,7 @@ test("an MCP tool's unexpected error reaches the client as \"internal error\", a
   const client = new Client({ name: "test", version: "0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${(broken.address() as AddressInfo).port}/mcp`), { requestInit: { headers: { authorization: "Bearer tok-http" } } }));
   try {
-    const got = await client.callTool({ name: "recall", arguments: { query: "broken" } }) as any;
+    const got = await client.callTool({ name: "recall_memories", arguments: { query: "broken" } }) as any;
     assert.equal(got.isError, true);
     assert.equal(got.content[0].text, "internal error");
     assert.ok(errors.some((e) => String(e).includes("10.1.2.3")), "the error log has the details");
