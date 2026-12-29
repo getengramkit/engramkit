@@ -110,6 +110,15 @@ test("an agent recalls, uses, ends the session, and then gets the linked memory 
   await client.close();
 });
 
+test("MCP's tools that only read say so, and every memory id is explained", async () => {
+  const client = await mcp("tok-http");
+  const { tools } = await client.listTools();
+  await client.close();
+  assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), ["due", "get_memory", "links", "list_spaces", "recall"]);
+  const unexplained = tools.filter((t) => { const id = t.inputSchema.properties?.id as { description?: string } | undefined; return id && !id.description; });
+  assert.deepEqual(unexplained.map((t) => t.name), []);
+});
+
 test("MCP's recall says when each memory was last updated, also one reached through a learned link", async () => {
   const tank = brain.add("http-user", { title: "axolotl tank", content: "cold water" });
   const first = brain.add("http-user", { title: "aquarium shop", content: "1 Elm St" });

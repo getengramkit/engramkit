@@ -75,10 +75,15 @@ const supersedeFields = {
   reopenWhen: trust.reopenWhen.nullable(),
 };
 
+const memoryId = z.string().min(1).describe("The memory's id, as recall gives it.");
+const latestId = z.string().min(1).describe("The memory's id. It must be the latest version.");
+
 const result = (data: object, text = JSON.stringify(data)) => ({
   content: [{ type: "text" as const, text }],
   structuredContent: data as Record<string, unknown>,
 });
+
+const RECALL_LIMIT = 8;
 
 const snippet = (content: string) => (content.length > 240 ? content.slice(0, 240) + "…" : content);
 
@@ -154,13 +159,16 @@ export function buildMcp(engram: Engram, caller: Caller, onError: (e: unknown) =
   }));
 
   server.registerTool("recall", {
-    description: "Search long-term memory, and any documents this person has added (guides, runbooks, policies), ranked with what this person's agents have learned to use together.",
+    description: "Search long-term memory, and any documents this person has added (guides, runbooks, policies). Use it before you answer from memory or remember something new. " +
+      "Matches come best first, along with memories this person's agents have used with them before. Each has an id, a title and a short snippet: use get_memory for the full text.",
     inputSchema: {
-      query: z.string().min(1).max(500), limit: z.number().int().min(1).max(MAX_RECALL).optional(),
+      query: z.string().min(1).max(500).describe("What to look for, in keywords or a phrase."),
+      limit: z.number().int().min(1).max(MAX_RECALL).optional().describe(`The most memories to return. Default ${RECALL_LIMIT}, max ${MAX_RECALL}.`),
       space: z.string().optional().describe("Only memories in this space: your own, or a shared space you are in, by name."),
     },
+    annotations: { readOnlyHint: true },
   }, guard(async ({ query, limit, space }) => {
-    const { memories, documents, linked = [] } = await engram.recall(caller, { query, limit: limit ?? 8, space });
+    const { memories, documents, linked = [] } = await engram.recall(caller, { query, limit: limit ?? RECALL_LIMIT, space });
     const items = memories.map(compact);
     const own = items.length
       ? items.map((m) => `${m.id} · ${m.kind} · ${dated(m)}${note(m)}${m.title}${m.via ? ` (linked via ${m.via.map((v) => v.from).join(", ")})` : ""} — ${m.snippet}`).join("\n")
@@ -198,18 +206,19 @@ export function buildMcp(engram: Engram, caller: Caller, onError: (e: unknown) =
   }, guard(async ({ session, ...memory }) => result(await engram.remember(caller, memory, session))));
 
   server.registerTool("supersede", {
-    description: "Replace a memory with a corrected or updated one. Its learned links carry over to the new version. Leave out scope, dates or reopenWhen to keep its limits (null clears one).",
-    inputSchema: { id: z.string().min(1), ...supersedeFields },
+    description: "Replace a memory with a corrected or updated one; if it is wrong and nothing replaces it, retract it instead. The old version stays in history but drops out of recall, and its learned links carry over to the new one. Leave out tags to keep the old ones, and scope, dates or reopenWhen to keep its limits (null clears one).",
+    inputSchema: { id: latestId, ...supersedeFields },
   }, guard(async ({ id, ...memory }) => result(await engram.supersede(caller, id, memory))));
 
   server.registerTool("retract", {
-    description: "Withdraw a memory that is wrong and has no replacement. Its learned links are removed.",
-    inputSchema: { id: z.string().min(1), reason: z.string().min(1).describe("Why it is being retracted."), source: z.string().min(1) },
+    description: "Withdraw a memory that is wrong and has no replacement; if it has one, supersede it instead. It stays in history but drops out of recall, and its learned links are removed for good.",
+    inputSchema: { id: latestId, reason: z.string().min(1).describe("Why it is being retracted."), source: z.string().min(1).describe("The tool retracting it, e.g. claude-code.") },
   }, guard(async ({ id, reason, source }) => result(await engram.retract(caller, id, reason, source))));
 
   server.registerTool("get_memory", {
-    description: "Get one memory's full text by id.",
-    inputSchema: { id: z.string().min(1) },
+    description: "Get one memory's full text and details by id, including what superseded it, if anything. Use it when recall's snippet isn't enough; to find a memory, use recall.",
+    inputSchema: { id: memoryId },
+    annotations: { readOnlyHint: true },
   }, guard(async ({ id }) => {
     // A recall's text says that a doc: id is read here; the tool's description, which every conversation pays for, doesn't.
     const section = SECTION_ID.exec(id)?.[1];
@@ -240,13 +249,15 @@ export function buildMcp(engram: Engram, caller: Caller, onError: (e: unknown) =
   }, guard(async ({ session }) => result(await engram.consolidate(caller, session))));
 
   server.registerTool("links", {
-    description: "Show the learned links of one memory, strongest first.",
-    inputSchema: { id: z.string().min(1) },
+    description: "Show the learned links of one memory, strongest first: the memories it was used with in past sessions. Use it to see why recall brings memories up together, or before forget_links. " +
+      "Each link has the two memories' ids (a and b, each the id of its first version), a weight from 0 to 1 that fades over time, and fired, how many times they were used together.",
+    inputSchema: { id: memoryId },
+    annotations: { readOnlyHint: true },
   }, guard(async ({ id }) => result({ links: (await engram.neighbors(caller, id)).map((l) => ({ a: l.a, b: l.b, weight: l.weight, fired: l.fired })) })));
 
   server.registerTool("forget_links", {
     description: "Remove every learned link of one memory. The memory itself is not changed.",
-    inputSchema: { id: z.string().min(1) },
+    inputSchema: { id: memoryId },
   }, guard(async ({ id }) => {
     await engram.forget(caller, id);
     return result({ ok: true });
