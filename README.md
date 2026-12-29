@@ -1,5 +1,7 @@
 # engramkit
 
+[![engramkit on Glama](https://glama.ai/mcp/servers/getengramkit/engramkit/badges/score.svg)](https://glama.ai/mcp/servers/getengramkit/engramkit)
+
 A memory store answers the query it is given. The memory an agent needs next is often one it did not search
 for, because nothing records that two memories belong together. engramkit records it: it watches which
 memories your agents actually use together, links them, and brings linked memories back together on the next
