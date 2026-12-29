@@ -1,0 +1,82 @@
+name: engramkit
+
+services:
+  engram-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${ENGRAM_DB_PASSWORD:?set in .env}
+      POSTGRES_DB: engramkit
+    volumes:
+      - engramdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "engramkit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  engram-migrate:
+    image: ghcr.io/amacneil/dbmate:2
+    command: --wait --no-dump-schema up
+    volumes:
+      - ./db:/db:ro
+    environment:
+      DATABASE_URL: postgres://postgres:${ENGRAM_DB_PASSWORD}@engram-db:5432/engramkit?sslmode=disable
+    depends_on:
+      engram-db:
+        condition: service_healthy
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The service itself. OPENBRAIN_URL is the OpenBrain it adds to: any install, local or remote.
+  # From a container, an OpenBrain on this machine's port 8787 is http://host.docker.internal:8787 on Docker Desktop.
+  # On Linux, or if that is refused, join openbrain's network instead: add -f compose.openbrain.yaml (see the README).
+  engramkit:
+    build: .
+    restart: unless-stopped
+    environment:
+      OPENBRAIN_URL: ${OPENBRAIN_URL:-http://host.docker.internal:8787}
+      DATABASE_URL: postgres://postgres:${ENGRAM_DB_PASSWORD}@engram-db:5432/engramkit
+      VALKEY_URL: redis://valkey:6379
+      PORT: "8788"
+      # Tuning, all optional; the defaults are in the README.
+      LINK_ETA: ${LINK_ETA:-0.2}
+      LINK_HALF_LIFE_DAYS: ${LINK_HALF_LIFE_DAYS:-30}
+      LINK_FLOOR: ${LINK_FLOOR:-0.02}
+      LINK_MAX_DEGREE: ${LINK_MAX_DEGREE:-50}
+      LINK_BOOST: ${LINK_BOOST:-0.5}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      SESSION_MAX_USED: ${SESSION_MAX_USED:-200}
+      SESSION_MAX_NOTES: ${SESSION_MAX_NOTES:-100}
+      TOKEN_CACHE_SECONDS: ${TOKEN_CACHE_SECONDS:-60}
+      IMPORT_MAX_RUNNING: ${IMPORT_MAX_RUNNING:-2}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      ENGRAMKIT_ADMIN_TOKEN: ${ENGRAMKIT_ADMIN_TOKEN:-}
+      LINK_TOKEN_KEY: ${LINK_TOKEN_KEY:-}
+      LINK_TIMEOUT_MS: ${LINK_TIMEOUT_MS:-}
+      LINK_DAILY_SEARCHES: ${LINK_DAILY_SEARCHES:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8788:8788"
+    depends_on:
+      engram-migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+volumes:
+  engramdata:

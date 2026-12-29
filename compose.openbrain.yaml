@@ -1,0 +1,17 @@
+# Joins engramkit to the network of an openbrain started from its own compose file (project "openbrain"), so
+# engramkit reaches it as http://app:8787 instead of through the host. Use it beside compose.yaml:
+#   docker compose -f compose.yaml -f compose.openbrain.yaml up -d --build --wait
+# openbrain must be running first, since this network belongs to it. If your openbrain project or service has another
+# name, change the network name and the URL below.
+services:
+  engramkit:
+    environment:
+      OPENBRAIN_URL: http://app:8787
+    networks:
+      - default
+      - openbrain
+
+networks:
+  openbrain:
+    name: openbrain_default
+    external: true
