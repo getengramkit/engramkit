@@ -34,7 +34,7 @@ export const errorText = (e: unknown) => {
 // Path segments that are part of engramkit's routes; any other segment (a brain's name, a memory's id, an end user's
 // id, a space's name) is shown as :param.
 const ROUTE_WORDS = new Set([
-  "b", "api", "mcp", "healthz", "memories", "history", "supersede", "retract", "map", "spaces", "rename", "members",
+  "b", "api", "mcp", "healthz", "memories", "history", "supersede", "retract", "map", "stream", "dashboard-connections", "spaces", "rename", "members",
   "manager", "archive", "unarchive", "recall", "use", "sessions", "end", "okf", "jobs", "links", "end-users", "export",
   "disable", "enable", "reminders", "admin", "brains", "usage", "accounts", "refusals", "reads", "access",
   "capped-links", "purge", "access-log", "whoami", "documents", "settings", "search", "sections", "sites", "refresh",

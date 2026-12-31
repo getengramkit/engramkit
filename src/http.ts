@@ -11,6 +11,7 @@ import { ReminderRefused, setReminder, type ReminderInput, type Reminders } from
 import { BundleError, type BundleFile } from "./okf.ts";
 import { Busy, ImportRunning } from "./imports.ts";
 import { isAccountPath, passToAccount } from "./account.ts";
+import { isPass, isRelayed, relay } from "./relay.ts";
 import { brainOf, logError, logRequest, requestIdOf, routeOf, type LogFields } from "./log.ts";
 
 // Every request body is capped at 1 MB except an OKF import, which can carry a whole brain.
@@ -283,6 +284,10 @@ export function createHandler(route: Route, { onError = (e, fields) => logError(
       const path = prefixed ? prefixed[2]! : url.pathname;
       const engram = typeof route === "function" ? await route(prefixed ? prefixed[1]! : null) : prefixed ? null : route;
       if (!engram) return sendJson(res, 404, { error: "no such brain" });
+      // A hosted brain sleeps when idle, and a stream held open would keep it awake, so only a single OpenBrain offers it.
+      if (!prefixed && isRelayed(req.method, path)) return await relay(engram.openbrainUrl, url, token, req, res);
+      // engramkit keeps links and working memory of its own, which OpenBrain's limits on a pass don't cover.
+      if (isPass(token) && req.method !== "GET") return sendJson(res, 403, { error: "a dashboard's pass only reads" });
       const caller = callerOf(req, token);
       asking = { engram, caller };
       const remind = reminders && prefixed ? (input: ReminderInput) => setReminder(reminders, engram, caller, prefixed[1]!, input) : undefined;

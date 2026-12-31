@@ -19,9 +19,10 @@ engramkit keeps no accounts of its own. Every request signs in with the caller's
 agent sees through engramkit exactly what its openbrain account may see, and every account's links are
 its own.
 
-engramkit is licensed under [Apache-2.0](LICENSE). openbrain, which it requires, is licensed under PolyForm
-Noncommercial: running engramkit beside it for commercial use needs a commercial license for openbrain
-(hello@engramkit.com). Prefer not to run any of it yourself? Hosted engramkit is at
+engramkit and openbrain, which it requires, are both licensed under the
+[Functional Source License, FSL-1.1-ALv2](LICENSE): use them, change them and run them yourself for anything except a
+competing product or service. Each release becomes Apache 2.0 two years after it ships. Prefer not to run any of it
+yourself? Hosted engramkit is at
 [engramkit.com](https://engramkit.com).
 
 ## Add it to an existing openbrain
@@ -185,6 +186,12 @@ The REST API also has `GET /api/memories` (a list, `{ memories, next }`: newest 
 newest memories, `limit=` 1 to 500, default 200, without their content, and the learned links among them, the 2000 strongest;
 a link is listed only when both its memories are, so a space the account has left never shows). An end user openbrain doesn't know, or one
 disabled, is a 403.
+
+Beside a single openbrain, engramkit also passes on `GET /api/stream` (new memories as they are saved) and
+`/api/dashboard-connections`, for a dashboard on another site that draws your brain from your browser. Set openbrain's
+`DASHBOARD_ORIGIN` and add the same origin to `CORS_ORIGINS` here, and set openbrain's `PUBLIC_URL` to the address
+browsers reach engramkit at, since openbrain takes a dashboard's proof only for its own address. openbrain's README says
+how to make a token for it. A dashboard's signed proof only reads: every other request made with one is a 403.
 
 ### A person's data: export and erasure
 
@@ -413,6 +420,11 @@ own space and the shared spaces they are in. Nothing is copied between brains.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 Krux Holdings LLC.
+Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2), see [LICENSE](LICENSE). You may use,
+copy, change and share engramkit for any purpose except a competing use: making it available to others in a commercial
+product or service that substitutes for engramkit or for another product or service Krux Holdings LLC offers with it, or that offers the same or
+substantially similar functionality.
+Running it for yourself or inside your own organization is allowed. Two years after each release, that release is also
+available under the Apache License 2.0. For other terms, write to hello@engramkit.com. Copyright 2026 Krux Holdings LLC.
 
 Security problems: see [SECURITY.md](SECURITY.md).

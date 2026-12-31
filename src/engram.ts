@@ -117,6 +117,7 @@ const bytesOf = (m: Memory) => Buffer.byteLength(m.title) + Buffer.byteLength(m.
 // Links are learned only from memories a session says it used, never from what a search merely returned.
 export class Engram {
   private opts: EngramOptions;
+  readonly openbrainUrl: string;
   private links: Links;
   // Keyed by token and end user, so one key's end users are never mistaken for each other.
   // documentsOn is whether the brain's documents are on, once a recall has asked.
@@ -127,6 +128,7 @@ export class Engram {
   constructor(opts: EngramOptions) {
     this.opts = opts;
     this.links = new Links(opts.db, opts.links);
+    this.openbrainUrl = opts.openbrainUrl;
     this.tenantUrl = (opts.tenantUrl ?? opts.openbrainUrl).replace(/\/+$/, "");
     this.jobs = new ImportJobs(opts.db);
     this.slots = opts.imports ?? sharedSlots;
